@@ -11,11 +11,21 @@ language_stopwords = set()
 for language in stopwords.fileids():
     language_stopwords = language_stopwords | set(stopwords.words(language))
 
+# Stopwords in some language that are domain terms here, so they must be kept:
+# 'it' (IT, english), 'ai' (AI, italian/french), 'ia'/'ti' (IA/TI, es/pt acronyms),
+# 'sem' (Search Engine Marketing, portuguese "sin"), 'sea' (Sea Freight, spanish "ser"),
+# 'care' (romanian), 'new'/'people' (hinglish), 'sap' (catalan),
+# 'hotel'/'drug'/'pet'/'sme'/'bi' (slovene), 'ar' (AR, augmented reality).
+STOPWORD_WHITELIST = {'it', 'ai', 'ia', 'ti', 'sem', 'sea',
+                      'care', 'new', 'sap', 'hotel', 'people', 'drug', 'pet', 'sme', 'bi', 'ar'}
+language_stopwords -= STOPWORD_WHITELIST
+
 alphabet = list('abcdefghijklmnopqrstuvwxyz1234567890&#.+ ') 
 
 
 # Anything that is not in the alphabet is replaced by ' ' except for '-' which is ommitted.
 # Words consisting of a unique character are discarded as well as stopwords from nltk on any language
+# (except STOPWORD_WHITELIST)
 def tokenize(txt):
     txt = unidecode(txt).lower()
     txt = [a  if a in alphabet else '' if a=='-' else ' ' for a in txt]
