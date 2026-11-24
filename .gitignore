@@ -1,0 +1,15 @@
+# Secretos (token de Databricks, rutas del bucket)
+.env
+
+# Entorno y caches de Python
+.venv/
+__pycache__/
+*.pyc
+
+# Datos y archivos intermedios (se regeneran o viven en S3)
+data/
+*_partials/
+*.log
+
+# Configuración personal del editor
+.vscode/
