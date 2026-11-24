@@ -5,6 +5,7 @@ from gensim.models import Phrases
 from tqdm import tqdm as progress
 import nltk
 import pickle
+import itertools
 nltk.download('stopwords')
 
 language_stopwords = set()
@@ -104,6 +105,62 @@ class Tokenizer:
                           threshold=1e-5, min_count=50, max_vocab_size=800000000).freeze()
 
         tetragram = Phrases(progress(trigram[bigram[sents]], desc='tetragrams'),
-                            delimiter=')',scoring='npmi',threshold=1e-5, min_count=50, 
+                            delimiter=')',scoring='npmi',threshold=1e-5, min_count=50,
                             max_vocab_size=800000000).freeze()
         return cls(bigram, trigram, tetragram)
+
+    @classmethod
+    def from_weighted_sents(cls, weighted_pairs):
+        """Same result as from_sents() on a corpus where each sentence appears n times,
+        but iterating each distinct sentence only once.
+
+        `weighted_pairs` is a callable returning a fresh iterator of (tokens, n) pairs;
+        it is called once per level (bigram, trigram, tetragram).
+        """
+        params = dict(scoring='npmi', threshold=1e-5, min_count=50, max_vocab_size=800000000)
+        bigram = weighted_phrases(
+            progress(weighted_pairs(), desc='bigrams'),
+            delimiter='_', **params).freeze()
+        trigram = weighted_phrases(
+            progress(((bigram[tokens], n) for tokens, n in weighted_pairs()), desc='trigrams'),
+            delimiter='(', **params).freeze()
+        tetragram = weighted_phrases(
+            progress(((trigram[bigram[tokens]], n) for tokens, n in weighted_pairs()), desc='tetragrams'),
+            delimiter=')', **params).freeze()
+        return cls(bigram, trigram, tetragram)
+
+
+def weighted_phrases(weighted_pairs, **phrases_kwargs):
+    """Build a gensim Phrases model as if each `tokens` appeared `n` times in the corpus.
+
+    gensim's Phrases._learn_vocab only adds counts, independently per sentence: seeing a
+    sentence n times adds exactly n times its per-sentence counts. So we replicate that
+    loop (gensim 4.3.3, phrases.py:584-601) adding `n` instead of 1, and load the result
+    into an empty Phrases model. Scoring/freezing is still done by gensim.
+
+    The only order-dependent step in gensim is pruning when the vocab exceeds
+    max_vocab_size; there the results would differ, so we fail instead of pruning.
+    """
+    model = Phrases(None, **phrases_kwargs)
+    delimiter, connector_words = model.delimiter, model.connector_words
+    vocab, total_words = {}, 0
+    for sentence, n in weighted_pairs:
+        assert isinstance(n, int) and n >= 1, f'invalid weight {n!r} for sentence {sentence!r}'
+        start_token, in_between = None, []
+        for word in sentence:
+            if word not in connector_words:
+                vocab[word] = vocab.get(word, 0) + n
+                if start_token is not None:
+                    joined_phrase_token = delimiter.join(itertools.chain([start_token], in_between, [word]))
+                    vocab[joined_phrase_token] = vocab.get(joined_phrase_token, 0) + n
+                start_token, in_between = word, []
+            elif start_token is not None:
+                in_between.append(word)
+            total_words += n
+        if len(vocab) > model.max_vocab_size:
+            raise RuntimeError(
+                f'Phrases vocab exceeded max_vocab_size={model.max_vocab_size:,}: gensim would prune here, '
+                f'and weighted counting would no longer match from_sents(). Raise max_vocab_size.')
+    model.vocab = vocab
+    model.corpus_word_count = total_words
+    return model

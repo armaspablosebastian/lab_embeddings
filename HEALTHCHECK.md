@@ -26,7 +26,12 @@ Estado: `[ ]` pendiente · `[x]` resuelto
   Esos ceros arrastran la mediana a 2.
   *Propuesta:* confirmar en `gold.li_full_person` si 0 = nulo y, si es así, excluirlos de los cuantiles.
 
-- [ ] **3. Las collocations iteran ~7.000 millones de frases** (`03_collocations.py`, `tokenizer.py:374`)
+- [x] **3. Las collocations iteran ~7.000 millones de frases** (`03_collocations.py`, `tokenizer.py`)
+  Resuelto en la rama `weighted-phrases`: `Tokenizer.from_weighted_sents` + `weighted_phrases` cuentan
+  cada frase única una vez sumando `n` y cargan los conteos en `Phrases`; falla (en vez de podar) si el
+  vocab supera `max_vocab_size`. Verificado **idéntico** a `from_sents` (muestra de 20.003 specialties,
+  suma n = 10 M): vocab, corpus_word_count, phrasegrams de los 3 niveles y tokenización.
+  Tiempo en la muestra: 53,7 s → 0,4 s.
   `WeightedSentences` repite cada frase `n` veces y `Phrases` hace 3 pasadas
   (specialties: 13 M frases únicas, suma de `n` = 7.061 M).
   *Propuesta:* contar n-gramas una vez por frase única multiplicando por `n` y cargar esos conteos en
@@ -34,7 +39,9 @@ Estado: `[ ]` pendiente · `[x]` resuelto
 
 - [ ] **4. `job_titles.jl.gz` pesa 2,7 GB comprimido**
   Con `collocations_in_memory=true` (default), `03_collocations.py` lo descomprime entero y crea un
-  `dict` por línea → muy probable falta de memoria. Lo resuelve también el punto 3.
+  `dict` por línea → muy probable falta de memoria. El punto 3 elimina el costo de las repeticiones,
+  pero la carga en memoria sigue: si falta RAM, usar `collocations_in_memory=false` (streaming, ahora
+  también ponderado).
 
 ## 🟠 Bugs que pueden colgar o romper scripts
 

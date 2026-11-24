@@ -94,12 +94,11 @@ def iter_docs(field):
 
 
 class SentenceStream:
-    """Re-iterable, streamed source of tokenized sentences for a metadata field.
+    """Streamed source of (tokens, n) pairs for a metadata field.
 
-    Each __iter__ call opens a fresh S3 stream (never materializes the full
-    corpus in memory), so this can be passed to Tokenizer.from_sents(), which
-    iterates its `sents` argument multiple times (once per bigram/trigram/
-    tetragram pass).
+    Each weighted_pairs() call opens a fresh S3 stream (never materializes the
+    full corpus in memory), so it can be passed to Tokenizer.from_weighted_sents(),
+    which needs a fresh iterator per bigram/trigram/tetragram pass.
     """
 
     def __init__(self, field):
@@ -107,21 +106,19 @@ class SentenceStream:
         self.field = field
         self.key = FIELD_KEYS[field]
 
-    def __iter__(self):
+    def weighted_pairs(self):
         for doc in iter_docs(self.field):
             value = doc[self.key]
             if value is None:
                 continue
-            tokens = tokenize(value.replace('\x00', ''))
-            for _ in range(doc['n']):
-                yield tokens
+            yield tokenize(value.replace('\x00', '')), doc['n']
 
 
 class WeightedSentences:
-    """Re-iterable in-memory source that yields each tokenized sentence `n` times.
+    """In-memory source of (tokens, n) pairs: each distinct tokenized sentence with its frequency n.
 
-    Matches SentenceStream's frequency weighting without materializing the
-    repetitions: the same token list object is yielded `n` times.
+    Tokenizer.from_weighted_sents() weights each sentence by n, which gives exactly the
+    same collocations as repeating it n times (verified), without iterating the repetitions.
     """
 
     def __init__(self, sents, counts):
@@ -129,13 +126,8 @@ class WeightedSentences:
         self.sents = sents
         self.counts = counts
 
-    def __len__(self):
-        return sum(self.counts)
-
-    def __iter__(self):
-        for tokens, n in zip(self.sents, self.counts):
-            for _ in range(n):
-                yield tokens
+    def weighted_pairs(self):
+        return zip(self.sents, self.counts)
 
 
 def get_sentences(field, in_memory=COLLOCATIONS_IN_MEMORY):
@@ -164,7 +156,7 @@ def build_collocations(field, in_memory=COLLOCATIONS_IN_MEMORY):
     assert field in fields
     sentences = get_sentences(field, in_memory=in_memory)
     logger.info(f'tokenizing {field}...')
-    tokenizer = Tokenizer.from_sents(sentences)
+    tokenizer = Tokenizer.from_weighted_sents(sentences.weighted_pairs)
     logger.info(f'saving {field} tokenizer...')
     out_path = paths.get_collocations_out_path(FIELD_KEYS[field])
     logger.info(f'uploading tokenizer to ==> {out_path}')
