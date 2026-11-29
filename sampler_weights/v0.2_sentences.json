@@ -1,0 +1,26 @@
+{
+  "description": "Flat weights used to generate v0.2/sentences (2026-11). Same weights for jobs and studies: the identical dict under 'work' and 'education' reproduces exactly the old single-dict behavior.",
+  "sentences_dir": "sentences",
+  "feature_weights": {
+    "work": {
+      "job_title_name": 0.1985,
+      "company_id": 0.1985,
+      "degree": 0.1588,
+      "field_of_study": 0.1588,
+      "industry": 0.106,
+      "company_size": 0.0794,
+      "country_name": 0.05,
+      "admin_area_1_name": 0.05
+    },
+    "education": {
+      "job_title_name": 0.1985,
+      "company_id": 0.1985,
+      "degree": 0.1588,
+      "field_of_study": 0.1588,
+      "industry": 0.106,
+      "company_size": 0.0794,
+      "country_name": 0.05,
+      "admin_area_1_name": 0.05
+    }
+  }
+}

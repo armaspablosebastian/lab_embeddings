@@ -11,7 +11,11 @@ etl_path = os.getenv('etl_path')
 experiences_path = f'v{version}/experiences'
 experiences_small_path = f'v{version}/experiences_small'
 collocations_path = f'v{version}/collocations'
-sentences_path = f'v{version}/sentences'
+# Overridable so a resampling (new weights, features...) can go to its own directory.
+sentences_dir = os.getenv('sentences_dir', 'sentences')
+if not sentences_dir or '/' in sentences_dir:
+    raise ValueError(f'sentences_dir must be a plain directory name, got {sentences_dir!r}')
+sentences_path = f'v{version}/{sentences_dir}'
 sentences_small_path = f'v{version}/sentences_small'
 stats_path = f'v{version}/stats'
 model_path = f'v{version}/model'
