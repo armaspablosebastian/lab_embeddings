@@ -21,10 +21,25 @@ Estado: `[ ]` pendiente · `[x]` resuelto
   *Propuesta:* stopwords solo de los idiomas relevantes + lista blanca de términos del dominio.
   Requiere regenerar collocations.
 
-- [ ] **2. `followers`/`connections` en 0 parecen ser "sin dato"** (`build_quantiles.py`)
+- [ ] **2. `followers`/`connections` en 0: ¿valor real o "sin dato"?** (`build_quantiles.py`) — *sin confirmar*
   En la muestra, 32 % de las personas tiene **ambos en 0 a la vez**, y otro 6 % no trae `connections`.
   Esos ceros arrastran la mediana a 2.
-  *Propuesta:* confirmar en `gold.li_full_person` si 0 = nulo y, si es así, excluirlos de los cuantiles.
+  Análisis (muestra de 19.964 personas), no concluyente:
+  - A favor de que el 0 es real: la fuente usa nulo en 6 % de los casos (distingue nulo de 0); la
+    distribución baja pareja desde 0 (0 → 6.867, 1 → 2.495, 2 → 920), sin pico anómalo; casi nunca
+    hay `followers` = 0 con `connections` > 0 (2 casos).
+  - A favor de perfiles incompletos: los "ambos en 0" tienen 0,76 experiencias/persona (vs 2,68),
+    0,27 educaciones (vs 1,07) y solo 30 % de puestos con fecha (vs 91 %).
+  Consulta en Databricks (2026-11-24, `TABLESAMPLE (1 PERCENT)`, 8,7 M personas):
+  - "ambos en 0" = **32,4 %** de la tabla (igual que la muestra local); perfiles muy pobres:
+    0,74 exp/persona (vs 2,24), 96,8 % sin `about`, 5,4 % con skills (vs 41,5 %).
+  - No hay metadato que los distinga: `last_full_extraction_date` es nula en ~100 % de todos los
+    grupos; `update_log.extracted` no tiene sección de cabecera; `extraction_info.extraction_source` /
+    `queue_process_group_name` tienen la misma mezcla en ambos grupos (mayoría null o `Lite`).
+  *Pendiente:* preguntar a quien mantiene la extracción: "cuando un perfil se extrae sin la cabecera,
+  ¿`followers`/`connections` quedan en 0 o en NULL?". Mientras tanto, opción que no depende de la
+  respuesta: dejar los cuantiles como están y agregar un indicador de "perfil incompleto". No se
+  cambió código.
 
 - [x] **3. Las collocations iteran ~7.000 millones de frases** (`03_collocations.py`, `tokenizer.py`)
   Resuelto en la rama `weighted-phrases`: `Tokenizer.from_weighted_sents` + `weighted_phrases` cuentan
