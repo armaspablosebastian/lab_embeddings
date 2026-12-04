@@ -11,6 +11,14 @@ from dotenv import load_dotenv
 load_dotenv()
 mm_fraction = float(os.getenv('mm_fraction'))
 
+# How _sample_ngrams() picks among the n-grams of one value: an n-gram of n words gets weight
+# n ** ngram_length_exponent. 0 (the default) gives every n-gram weight 1, i.e. the uniform
+# choice this has always done; 1 makes a trigram 3x as likely as a unigram, 2 makes it 9x.
+# Raising it fights fragmentation: with uniform choice ~69% of the free-text tokens emitted are
+# bare unigrams ('degree', 'science', 'senior'), which compete with the whole value they came
+# from. Changing it changes the corpus, so it belongs to a new sentences_dir.
+ngram_length_exponent = float(os.getenv('ngram_length_exponent', 0))
+
 # Plain '=': gensim chokes on control bytes, so the separator has to be
 # printable. A value can contain '=' too, but that's harmless because the
 # feature name never does - parsing splits on the FIRST '=' from the left,
@@ -136,9 +144,18 @@ def _add_duration(exp):
         exp['duration_years'] = None
     return exp
 
-def _sample_ngrams(tokens):
-    """Sample from list of tokens, that contains tokens, bi-grams, trigrams and tetragrams (delimited with _) """
-    return choice(tokens) 
+def _sample_ngrams(tokens, length_exponent=None):
+    """Sample from list of tokens, that contains tokens, bi-grams, trigrams and tetragrams (delimited with _)
+
+    Weighted by n-gram length when length_exponent (default: the ngram_length_exponent setting)
+    is non-zero; at 0 it is the plain uniform choice, down to the single RNG draw it always made.
+    """
+    exponent = ngram_length_exponent if length_exponent is None else length_exponent
+    if not exponent:
+        return choice(tokens)
+    # An n-gram's word count is its '_' count + 1, the separator Tokenizer joins collocations with.
+    weights = [(t.count('_') + 1) ** exponent for t in tokens]
+    return choices(tokens, weights=weights)[0]
 
 
 
