@@ -108,23 +108,52 @@ def read_recorded_weights(sentences_path):
         Bucket=pcloud_path.bucket, Key=pcloud_path.key)['Body'].read())
 
 
-def record_weights(weights):
-    """Save the weights next to the sentences, or check they match the ones already there.
+def sampling_settings(s):
+    """Everything besides the weights that decides what the sentences look like.
 
-    The copy in S3 says how each sentences directory was generated (08 shows it), and the
-    check stops a resumed run from mixing sentences sampled with different weights.
+    The sampler's own knobs come from Sampler.settings(); the session filters are this step's,
+    since parse_sessions() is what applies them.
+    """
+    return dict(s.settings(),
+                include_studies=include_studies,
+                min_len_sampling=min_len_sampling,
+                max_len_sampling=max_len_sampling)
+
+
+def record_weights(s):
+    """Save how this corpus is being sampled next to the sentences, or check it still matches.
+
+    The copy in S3 says how each sentences directory was generated (08 shows it), and the check
+    stops a resumed run from mixing sentences sampled differently. Weights alone used to be
+    recorded, so a change to e.g. ngram_length_exponent passed unnoticed; `settings` closes that.
     """
     out_path = f'{paths.sentences_path}/{WEIGHTS_FILE_NAME}'
+    weights, settings = s.feature_weights, sampling_settings(s)
     existing = read_recorded_weights(paths.sentences_path)
     if existing is not None:
         if existing['feature_weights'] != weights:
             raise RuntimeError(f'{out_path} has different weights than {os.getenv("sampler_weights_file")}. '
                                f'Use another sentences_dir, or the weights file this directory was sampled with.')
-        logger.info(f'Weights match {out_path}')
+        recorded = existing.get('settings')
+        if recorded is None:
+            # Directories sampled before settings were recorded. Refusing to resume them would
+            # be worse than saying so: the weights, which are most of the difference, do match.
+            logger.warning(f'{out_path} predates the settings record: the {len(settings)} '
+                           f'settings below cannot be checked against it. Current: {settings}')
+        elif recorded != settings:
+            differences = {k: (recorded.get(k), settings.get(k))
+                           for k in set(recorded) | set(settings) if recorded.get(k) != settings.get(k)}
+            raise RuntimeError(f'{out_path} was sampled with different settings: '
+                               + ', '.join(f'{k} was {was!r}, now {now!r}'
+                                           for k, (was, now) in sorted(differences.items()))
+                               + '. Use another sentences_dir, or restore those settings.')
+        logger.info(f'Weights and settings match {out_path}')
         return
-    doc = {'sampler_weights_file': os.getenv('sampler_weights_file'), 'feature_weights': weights}
+    doc = {'sampler_weights_file': os.getenv('sampler_weights_file'),
+           'feature_weights': weights,
+           'settings': settings}
     paths.cloud_storage.upload_serialized(out_path, json.dumps(doc, indent=2).encode('utf-8'))
-    logger.info(f'Weights saved to {out_path}')
+    logger.info(f'Weights and settings saved to {out_path}')
 
 
 def sample_with_procs():
@@ -143,7 +172,7 @@ def sample_with_procs():
 
     # Built before forking so the workers inherit the loaded collocations.
     s = build_sampler()
-    record_weights(s.feature_weights)
+    record_weights(s)
 
     reporter = find_reporter()
     chunks = [c for c in get_chunks(file_list, sampling_processses) if c]

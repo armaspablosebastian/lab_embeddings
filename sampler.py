@@ -192,6 +192,26 @@ class Sampler():
             validate_feature_weights(feature_weights)
         self.feature_weights = feature_weights
 
+    def settings(self):
+        """The knobs that change what sample() emits, for the record kept next to the sentences.
+
+        Whatever is in here gets written and checked by 07's record_weights(), so a sampler
+        parameter missing from this dict is one that a resumed run can change without anything
+        noticing. Add new ones here. The feature weights travel separately (they are the bulk of
+        the record) and the session length filters belong to 07, which applies them.
+        """
+        return {
+            'ngram_length_exponent': ngram_length_exponent,
+            'mm_fraction': self.mm_fraction,
+            'constant_rep': self.constant_rep,
+            'features': sorted(self.features),
+            'required_features': sorted(self.required_features),
+            'drop_null_company': self.drop_null_company,
+            # Only the path: a rerun of 03 can replace the models under it without this
+            # changing. Record their sizes or ETags here if that ever bites.
+            'collocations': paths.collocations_path,
+        }
+
     def _get_collocations(self):
         # Only the free-text features actually being sampled: loading the others would
         # cost hundreds of MB per process for tokenizers nothing ever calls.

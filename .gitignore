@@ -13,3 +13,5 @@ data/
 
 # Configuración personal del editor
 .vscode/
+
+sampler_weights/*
